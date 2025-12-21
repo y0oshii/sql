@@ -20,8 +20,7 @@ func (s ParcelStore) Add(p Parcel) (int, error) {
 	}
 	defer db.Close()
 
-	_, err = db.Exec("INSERT INTO parcel VALUE :Number, :Client, :Status, :Address, :CreatedAt", 
-		sql.Named("Number", p.Number),
+	row, err := db.Exec("INSERT INTO parcel (Client, Status, Address, Created_At) VALUES (:Client, :Status, :Address, :CreatedAt)",
 		sql.Named("Client", p.Client),
 		sql.Named("Status", p.Status),
 		sql.Named("Address", p.Address),
@@ -30,8 +29,13 @@ func (s ParcelStore) Add(p Parcel) (int, error) {
 		return 0, err
 	}
 
+	id, err := row.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+
 	// верните идентификатор последней добавленной записи
-	return p.Client, nil
+	return int(id), nil
 }
 
 func (s ParcelStore) Get(number int) (Parcel, error) {
@@ -43,10 +47,7 @@ func (s ParcelStore) Get(number int) (Parcel, error) {
 	}
 	defer db.Close()
 
-	row, err := db.Query("SELECT Number, Client, Status, Address, CreatedAt FROM parcel WHERE Number = :number LIMIT 1", sql.Named("number", number))
-	if err != nil {
-		return Parcel{}, err
-	}
+	row := db.QueryRow("SELECT Number, Client, Status, Address, Created_at FROM parcel WHERE Number = :number", sql.Named("number", number))
 
 	// заполните объект Parcel данными из таблицы
 	p := Parcel{}
@@ -73,7 +74,7 @@ func (s ParcelStore) GetByClient(client int) ([]Parcel, error) {
 	}
 	defer db.Close()
 
-	row, err := db.Query("SELECT Number, Client, Status, Address, CreatedAt FROM parcel WHERE Client = :client", sql.Named("client", client))
+	row, err := db.Query("SELECT Number, Client, Status, Address, Created_At FROM parcel WHERE Client = :client", sql.Named("client", client))
 	if err != nil {
 		return nil, err
 	}
@@ -108,10 +109,10 @@ func (s ParcelStore) SetStatus(number int, status string) error {
 	}
 	defer db.Close()
 
-	_, err = db.Exec("UPDATE parcel SET Status = :status WHERE Number = :number", 
+	_, err = db.Exec("UPDATE parcel SET Status = :status WHERE Number = :number",
 		sql.Named("status", status),
 		sql.Named("number", number),
-		)
+	)
 	if err != nil {
 		return err
 	}
@@ -128,11 +129,11 @@ func (s ParcelStore) SetAddress(number int, address string) error {
 	}
 	defer db.Close()
 
-	_, err = db.Exec("UPDATE parcel SET Address = :address WHERE Status = :status AND Number = :number", 
+	_, err = db.Exec("UPDATE parcel SET Address = :address WHERE Status = :status AND Number = :number",
 		sql.Named("address", address),
 		sql.Named("status", "registered"),
 		sql.Named("number", number),
-		)
+	)
 	if err != nil {
 		return err
 	}
@@ -149,7 +150,19 @@ func (s ParcelStore) Delete(number int) error {
 	}
 	defer db.Close()
 
-	_, err = db.Exec("DELETE FROM parcel WHERE Number = :number", sql.Named("number", number))
+	res, err := db.Exec("DELETE FROM parcel WHERE Number = :number", sql.Named("number", number))
+	if err != nil {
+		return err
+	}
+
+	row, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if row == 0 {
+		return sql.ErrNoRows
+	}
 
 	return nil
 }
